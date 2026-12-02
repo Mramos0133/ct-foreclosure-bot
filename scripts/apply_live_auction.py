@@ -30,6 +30,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ct_foreclosure_bot.checkpoint import Checkpoint
+from ct_foreclosure_bot.judgment import (
+    current_law_day, extract_judgment_type, title_vested_status,
+)
 from ct_foreclosure_bot.lead_ranking import days_until, hot_rule_for
 from ct_foreclosure_bot.models import CaseResult
 
@@ -106,6 +109,22 @@ def main() -> int:
             r.key_date_label = "Sale Date"
             r.on_auction_site = True
             r.days_to_key_date = days_until(sale, today)
+            # The judgment columns are DERIVED from key_date and its
+            # label, so rewriting those two without re-deriving these
+            # leaves a contradiction on the row. On 2026-12-02
+            # UWY-CV-19-6049126-S came through here with a strict
+            # foreclosure's Law Day of 2025-09-09 still in Current Law
+            # Day beside its new 2026-12-12 auction date -- a redemption
+            # deadline that had been overtaken by the sale. One stale
+            # row, but it is the same one-path-write shape as the
+            # assistance_elapsed_hot bug, and this column is read as a
+            # deadline to act on.
+            r.judgment_type = extract_judgment_type(
+                None, r.key_date_label, r.motion_types_found) or r.judgment_type
+            r.current_law_day = current_law_day(
+                r.key_date, r.judgment_type, r.key_date_label)
+            r.title_vested_status = title_vested_status(
+                r.judgment_type, r.key_date, today, r.last_material_event_date)
             cp.save_case_result(r)
     finally:
         cp.close()
