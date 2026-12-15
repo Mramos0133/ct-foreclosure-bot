@@ -20,12 +20,15 @@ builds one dict up front and callers do O(1) lookups against it rather
 than hitting the site again per case.
 """
 
+import logging
 import re
 from datetime import date, datetime
 
 from playwright.async_api import BrowserContext
 
 from .throttle import Throttle
+
+log = logging.getLogger(__name__)
 
 BASE_URL = "https://sso.eservices.jud.ct.gov/foreclosures/Public"
 INDEX_URL = f"{BASE_URL}/PendPostbyTownList.aspx?Caller=Public"
@@ -138,10 +141,24 @@ async def fetch_statewide_auction_listing(
         )
 
     listing: dict[str, date] = {}
+    empty_towns: list[str] = []
     for href in town_links:
         detail_url = f"{BASE_URL}/{href.strip()}"
         detail_html = await _fetch(context, throttle, detail_url)
-        listing.update(_parse_town_detail(detail_html))
+        parsed = _parse_town_detail(detail_html)
+        if not parsed:
+            # The index only lists towns that HAVE a pending sale, so a town
+            # parsing to zero is a parse failure, not an empty town. Folding
+            # it in silently is how the statewide total shrinks without
+            # anyone noticing -- indistinguishable from "fewer sales posted
+            # this week". Named here so it shows up in the run log.
+            empty_towns.append(href.strip())
+            log.warning("auction listing: %s parsed to zero sales (%d bytes)",
+                        href.strip(), len(detail_html))
+        listing.update(parsed)
+    if empty_towns:
+        log.warning("auction listing: %d of %d towns parsed to zero sales: %s",
+                    len(empty_towns), len(town_links), ", ".join(empty_towns[:10]))
 
     # The index only lists towns that HAVE a pending sale, so towns>0 with
     # sales==0 is never a real statewide answer -- it is the detail parser

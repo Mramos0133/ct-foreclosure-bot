@@ -37,6 +37,10 @@ def parse_args():
     p.add_argument("--output", required=True)
     p.add_argument("--towns", nargs="*", default=None,
                    help="Limit output to these towns. Default: every town in the checkpoint.")
+    p.add_argument("--absent-output",
+                   help="Write {docket: sale_date} for posted sales that are NOT on the "
+                        "sheet. These cannot be applied by --live-auction; they are cases "
+                        "the lead list is missing entirely.")
     return p.parse_args()
 
 
@@ -65,13 +69,39 @@ async def main():
             await browser.close()
     print(f"live listing: {len(listing)} pending sales statewide")
 
-    out = {}
+    out, absent = {}, {}
     for norm, sale in listing.items():
         if norm in known:
             out[known[norm]] = sale.isoformat()
+        else:
+            absent[norm] = sale.isoformat()
 
     Path(args.output).write_text(json.dumps(out, indent=2, sort_keys=True))
     print(f"wrote {len(out)} matched pending sales -> {args.output}")
+
+    # The postings this script CANNOT act on, reported rather than dropped.
+    #
+    # The output file is an intersection: it maps docket -> sale date for
+    # cases already on the sheet, because that is all --live-auction can
+    # apply. A posting whose case is NOT on the sheet used to vanish here
+    # without a word, so "85 pending sales" read as the statewide total
+    # when the real listing carried 168. Worse, it hid the actual defect:
+    # a property can be posted for public auction and be missing from the
+    # sheet entirely, and this was the one place that could have said so.
+    if absent:
+        print(f"\n{len(absent)} posted sales are NOT on the sheet and cannot be "
+              f"applied -- these are properties heading to auction that the "
+              f"lead list does not know about:")
+        for norm, sale in sorted(absent.items(), key=lambda kv: kv[1]):
+            print(f"  {sale}  {norm}")
+        if args.absent_output:
+            Path(args.absent_output).write_text(json.dumps(absent, indent=2, sort_keys=True))
+            print(f"  (written to {args.absent_output})")
+    else:
+        print("\nevery posted sale statewide is on the sheet")
+
+    print(f"\nlisting {len(listing)} statewide = {len(out)} on the sheet "
+          f"+ {len(absent)} missing from it")
     for docket, sale in sorted(out.items(), key=lambda kv: kv[1]):
         print(f"  {sale}  {docket}")
 
