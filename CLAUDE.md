@@ -1,5 +1,40 @@
 # CT Foreclosure Bot
 
+## BLOCKED: civilinquiry.jud.ct.gov returns 403 (as of 2026-12-19)
+
+**The case-lookup site is refusing this client outright.** Every URL on
+`civilinquiry.jud.ct.gov` returns HTTP 403, including the site's own home
+page, so this is a client-level block and not a changed selector or a bad
+page. The body says:
+
+> Your request was blocked by the Connecticut Judicial Branch's security
+> controls. If you believe this request was blocked in error, please
+> contact Judicial Branch support and provide the reference number below.
+> Security Reference Number: 20261219T204746Z-164bd6c8f68c5rqmhC1IADghm...
+
+The auction listing on `sso.eservices.jud.ct.gov` is a **different host
+and still serves normally** (HTTP 200), so `fetch_live_sales.py` and
+`apply_live_auction.py` still work. Everything that reads dockets,
+worksheets or Order PDFs does not.
+
+What this means for a run: discovery, the recheck phase and every PDF
+fetch will fail. `run_leg.py` will make no progress. Do not start a
+statewide pass until access is restored -- it cannot do anything but burn
+hours against a wall.
+
+**DO NOT TRY TO GET AROUND IT.** No user-agent changes, no new IP or
+proxy, no spacing requests out to slip under a limit, no fetching the
+same pages through another service. The site has always carried a blanket
+`Disallow: /` (see throttle.py) and this project ran against it
+deliberately and slowly; a 403 is different in kind -- it is the operator
+explicitly refusing this client, and working around it would be
+circumventing an access control rather than being a polite guest. The
+page names the legitimate route: Judicial Branch support, with that
+reference number. That is the owner's call to make, not the bot's.
+
+The data is safe and complete as of 2026-12-18 (commit d52b340): 169
+towns, 3712 cases, all rechecked. Nothing is lost by waiting.
+
 ## "Give me the updated leads" workflow
 
 Whenever the user asks for updated/refreshed leads, run the `--update`
