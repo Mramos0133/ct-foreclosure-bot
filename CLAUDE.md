@@ -52,14 +52,28 @@ at 1,956,342 bytes):
 
     https://github.com/Mramos0133/ct-foreclosure-bot/blob/claude/ct-foreclosure-scraper-3dmm7j/statewide_leads.xlsx
 
-Why not Google Drive: the Drive connector takes file bytes inline as
-base64 only -- there is no upload-from-path -- so the 1.9 MB workbook
-costs ~652,000 tokens per upload. Not viable, least of all weekly. A
-trimmed HOT-only CSV (9 columns, 152 KB, ~52k tokens) would be, if a
-Drive copy is ever wanted. Note the connected Drive is labelled
-"SureBuy USA Gmail", which is a different business from the New Era
-Investing work this data belongs to -- confirm the account before
-sending anything there.
+Google Drive, as a second copy (set up 2026-12-19). Matt asked for the
+list to land in the connected Drive automatically. The full workbook
+cannot go that way -- the connector takes file contents inline only, with
+no upload-from-path, so 1.9 MB of xlsx is ~652,000 tokens and a CSV of
+the whole HOT sheet is no better. What does fit is the urgent slice:
+
+    python3 scripts/urgent_extract.py --output /tmp/urgent.csv
+
+HOT cases whose sale date or law day falls within 45 days -- 117 rows,
+9 KB, ~2,200 tokens. Upload it with the Drive connector's `create_file`
+as `text/csv`, titled "CT foreclosure leads - urgent 45 days - <date>";
+Drive converts it to a Google Sheet, which is what makes it readable on a
+phone. The contents have to be typed into the tool call, so ALWAYS read
+the sheet back afterwards (`read_file_content`) and check the row count
+and a few rows against the CSV -- a hand-copied 117 rows is exactly where
+a silent transcription error would live.
+
+The connected Drive is owned by **info@surebuyusa.com** ("SureBuy USA
+Gmail"), which is a different business from the New Era Investing work
+this data belongs to. Matt was told and chose to use it anyway on
+2026-12-19; confirm again before sending anything broader there.
+
 
 **THE REPOSITORY IS PUBLIC.** `gh api repos/Mramos0133/ct-foreclosure-bot`
 returns `private: false`, and this branch is its default branch. So the
