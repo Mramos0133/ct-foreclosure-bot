@@ -35,6 +35,45 @@ reference number. That is the owner's call to make, not the bot's.
 The data is safe and complete as of 2026-12-18 (commit d52b340): 169
 towns, 3712 cases, all rechecked. Nothing is lost by waiting.
 
+## Delivering the workbook: the git copy (chosen 2026-12-19)
+
+Matt asked for the list to land somewhere automatically rather than only
+as a chat attachment, and picked the git copy over a Drive upload.
+
+`statewide_leads.xlsx` is force-added despite `.gitignore`'s `*.xlsx`
+rule, so every run that ends with `git add -A` already commits it. Keep
+it that way -- that IS the delivery mechanism now, not a side effect.
+`checkpoint_autosave.py --once` stages only the sqlite file, so a run
+that ends on an autosave alone does NOT publish a new workbook; finish
+with a real `git add -A` commit.
+
+Current location (verified 2026-12-19, byte-identical to the local file
+at 1,956,342 bytes):
+
+    https://github.com/Mramos0133/ct-foreclosure-bot/blob/claude/ct-foreclosure-scraper-3dmm7j/statewide_leads.xlsx
+
+Why not Google Drive: the Drive connector takes file bytes inline as
+base64 only -- there is no upload-from-path -- so the 1.9 MB workbook
+costs ~652,000 tokens per upload. Not viable, least of all weekly. A
+trimmed HOT-only CSV (9 columns, 152 KB, ~52k tokens) would be, if a
+Drive copy is ever wanted. Note the connected Drive is labelled
+"SureBuy USA Gmail", which is a different business from the New Era
+Investing work this data belongs to -- confirm the account before
+sending anything there.
+
+**THE REPOSITORY IS PUBLIC.** `gh api repos/Mramos0133/ct-foreclosure-bot`
+returns `private: false`, and this branch is its default branch. So the
+workbook AND `statewide_checkpoint.sqlite3` -- 3712 cases carrying
+homeowner names, street addresses, OCR'd debt and appraised-value
+figures, deceased-owner names and heir/fiduciary details -- are readable
+by anyone who finds the repo, with no sign-in. The source filings are
+public records one case at a time; a single downloadable file
+aggregating thousands of distressed households is a different exposure,
+and it includes inferences this tool made (probate flags, title status)
+that are not in any court record. Raised with Matt on 2026-12-19; making
+the repo private is his call. Do not publish anything further derived
+from this data without checking that decision first.
+
 ## "Give me the updated leads" workflow
 
 Whenever the user asks for updated/refreshed leads, run the `--update`
