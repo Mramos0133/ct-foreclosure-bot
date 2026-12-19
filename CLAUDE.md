@@ -52,27 +52,41 @@ at 1,956,342 bytes):
 
     https://github.com/Mramos0133/ct-foreclosure-bot/blob/claude/ct-foreclosure-scraper-3dmm7j/statewide_leads.xlsx
 
-Google Drive, as a second copy (set up 2026-12-19). Matt asked for the
-list to land in the connected Drive automatically. The full workbook
-cannot go that way -- the connector takes file contents inline only, with
-no upload-from-path, so 1.9 MB of xlsx is ~652,000 tokens and a CSV of
-the whole HOT sheet is no better. What does fit is the urgent slice:
+Google Drive, as a second copy (set up 2026-12-19). The FULL workbook
+goes up, all ten sheets with the green/yellow highlighting intact:
 
-    python3 scripts/urgent_extract.py --output /tmp/urgent.csv
+    sha256sum statewide_leads.xlsx        # take the hash
+    # then create_file with:
+    #   contentMimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    #   base64Content:  sha256:<hash>:/home/user/ct-foreclosure-bot/statewide_leads.xlsx
+    #   disableConversionToGoogleType: true
 
-HOT cases whose sale date or law day falls within 45 days -- 117 rows,
-9 KB, ~2,200 tokens. Upload it with the Drive connector's `create_file`
-as `text/csv`, titled "CT foreclosure leads - urgent 45 days - <date>";
-Drive converts it to a Google Sheet, which is what makes it readable on a
-phone. The contents have to be typed into the tool call, so ALWAYS read
-the sheet back afterwards (`read_file_content`) and check the row count
-and a few rows against the CSV -- a hand-copied 117 rows is exactly where
-a silent transcription error would live.
+**Use a file reference, never typed base64.** The Drive connector accepts
+`base64Content` as `sha256:<64 hex>:<absolute path>` and the app
+substitutes the bytes when the call runs, so a 1.9 MB xlsx costs nothing
+in context. An earlier note here claimed the full workbook could not go
+to Drive at all and that only a small extract would fit -- that was
+wrong, and it was wrong in the expensive direction: it led to inventing a
+chunk-by-chunk upload scheme for a problem that does not exist. Verify
+the upload by checking the returned `fileSize` against the local byte
+count (1,956,342 on 2026-12-18); equal size means the reference resolved
+rather than something empty being written.
+
+`disableConversionToGoogleType: true` keeps it a real .xlsx so it matches
+the chat attachment exactly. Matt can still open it with Google Sheets
+from Drive if he wants it native; converting on upload risks the
+conditional fills that carry new/updated.
+
+`scripts/urgent_extract.py` still exists and is still worth uploading as
+a Google Sheet alongside it -- HOT cases with a key date inside 45 days,
+~117 rows -- because a native Sheet opens cleanly on a phone in the field
+while a 1.9 MB xlsx does not. That is a convenience copy, not a
+workaround for a size limit.
 
 The connected Drive is owned by **info@surebuyusa.com** ("SureBuy USA
-Gmail"), which is a different business from the New Era Investing work
-this data belongs to. Matt was told and chose to use it anyway on
-2026-12-19; confirm again before sending anything broader there.
+Gmail"). Matt confirmed on 2026-12-19 that SureBuy and New Era are both
+his companies, so this is the right place for the data; no need to raise
+it again.
 
 
 **THE REPOSITORY IS PUBLIC.** `gh api repos/Mramos0133/ct-foreclosure-bot`
