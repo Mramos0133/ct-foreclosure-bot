@@ -1,11 +1,32 @@
 # CT Foreclosure Bot
 
-## BLOCKED: civilinquiry.jud.ct.gov returns 403 (as of 2026-12-19)
+## DOWN: civilinquiry.jud.ct.gov unreachable (403 on 2026-12-19, 504 since)
 
-**The case-lookup site is refusing this client outright.** Every URL on
-`civilinquiry.jud.ct.gov` returns HTTP 403, including the site's own home
-page, so this is a client-level block and not a changed selector or a bad
-page. The body says:
+**Status changed on 2026-12-20 and the change matters.** A single check of
+the home page now returns **HTTP 504 from Azure Front Door**, not the 403
+security-block page:
+
+> Service unavailable 504. The service behind this page isn't responding
+> to Azure Front Door. Gateway Timeout. Azure Front Door cannot connect to
+> the origin server at this time. The origin might be overloaded,
+> misconfigured or under maintenance now.
+> Error Info: OriginTimeout
+> x-azure-ref ID: 20261220T020014Z-176b6fc5b9cf7zf4hC1DTT6ngn...
+
+That is the CDN failing to reach the origin -- the site is down for
+everyone, not refusing us specifically. The security-block page is gone.
+It is NOT yet known whether the block was lifted or is merely masked by
+the outage; only a check once the origin answers will say.
+
+A 504 is a transient server-side fault, so an occasional retry is normal
+and is not evasion. The 403 rule below still governs the moment a 403
+comes back. Either way nothing can run right now.
+
+### The earlier 403 (2026-12-19), still the governing rule if it returns
+
+Every URL on `civilinquiry.jud.ct.gov` returned HTTP 403, including the
+site's own home page, so that was a client-level block and not a changed
+selector or a bad page. The body said:
 
 > Your request was blocked by the Connecticut Judicial Branch's security
 > controls. If you believe this request was blocked in error, please
@@ -34,6 +55,67 @@ reference number. That is the owner's call to make, not the bot's.
 
 The data is safe and complete as of 2026-12-18 (commit d52b340): 169
 towns, 3712 cases, all rechecked. Nothing is lost by waiting.
+
+## Cutting the request count (measured 2026-12-20)
+
+Matt asked how to limit clicks without losing gathered data. Every answer
+below came from `git log -- statewide_checkpoint.sqlite3`, which carries
+200+ committed snapshots across four real passes -- so the whole analysis
+ran offline, with the site down. `scripts/measure_volatility.py`
+reproduces it.
+
+**Where the cost is.** `recheck_matched_case()` fetches the docket and
+then short-circuits on `len(docket.entries) <= docket_entry_count`. That
+read happens whether or not anything changed, so the recheck floor is one
+request per matched case per pass -- 3712 today. Diffing two end-of-pass
+snapshots shows how much of it is wasted:
+
+    Nov 15 -> Dec 02 (17d): 909/3021 grew (30%), 2112 wasted reads (70%)
+    Dec 02 -> Dec 16 (14d): 827/3145 grew (26%), 2318 wasted reads (74%)
+    mover rate: 374/wk and 414/wk -- two intervals, consistent
+
+**The waste is predictable, and the predictor is already stored.**
+Training on the first interval and scoring on the held-out second:
+
+    grew in prior interval -> 45.1% grow again  (n=909)
+    did NOT grow in prior  -> 17.6% grow again  (n=2112)
+
+Prior growth beats every heuristic field tried (last_material_event_date
+age, assistance_state, key_date proximity). Combined with a heuristic
+tier it spans 6.9% (dormant + quiet) to 72.2% (imminent + grew) -- a 10x
+spread against 4.4x for the heuristic alone. A cadence built on it runs
+~1705 req/wk against 3021, a **44% cut at 73% same-week recall**, and
+nothing is lost -- only delayed -- with imminent cases still weekly.
+
+Score tiers from the state at the START of the interval being predicted.
+Tiering on the end state leaks the movement being predicted, because
+`key_date` and `on_auction_site` both shift with it. Scoring the Dec 02 ->
+Dec 16 interval off the Dec 16 state made the dormant cell look more inert
+than it is (6.0% against a true 6.9%) and the imminent cell far cooler
+(47.4% against a true 72.2%), i.e. wrong in both directions at once.
+
+**The town-grid screen looks dead -- do not rebuild on it.** The idea was
+that one search per town (169 requests) could reveal which cases moved
+and replace ~3700 docket reads. But `parse_results_table()` documents the
+grid as seven columns, confirmed against the live site, and there is no
+date column and no activity column:
+
+    City/Town | Street Address | Zip Code | Case Name | Docket No. |
+    Property Type | Disposition
+
+So `disposition` is the only candidate signal, and in CT practice that
+names the case's FINAL disposition, not interim motion activity. Of the
+827 cases that gained docket entries Dec 02 -> Dec 16, only 33 had
+`judgment_granted` flip False->True -- so a disposition-only screen has a
+ceiling near **4%** of real movement. `scripts/grid_screen_test.py` tests
+it anyway in two stages (~5 requests) because a negative result settles
+it; its scoring paths are covered by synthetic fixtures, so only the
+fetch is unproven. Expect it to fail.
+
+An earlier note in this conversation put the grid screen at an 85% cut.
+That was wrong, and wrong in the expensive direction -- it assumed an
+activity column that does not exist. Check the column list before costing
+any screen built on the search grid.
 
 ## Delivering the workbook: the git copy (chosen 2026-12-19)
 
