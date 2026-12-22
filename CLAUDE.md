@@ -1,32 +1,42 @@
 # CT Foreclosure Bot
 
-## DOWN: civilinquiry.jud.ct.gov unreachable (403 on 2026-12-19, 504 since)
+## BLOCKED: civilinquiry.jud.ct.gov refuses this client (403, still live)
 
-**Status changed on 2026-12-20 and the change matters.** A single check of
-the home page now returns **HTTP 504 from Azure Front Door**, not the 403
-security-block page:
+**Check access with `scripts/check_access.py`, never with curl.** It
+probes through Playwright/Chromium -- the client every part of this
+project actually uses -- and exits 0 served / 3 blocked / 4 down /
+5 unclear.
 
-> Service unavailable 504. The service behind this page isn't responding
-> to Azure Front Door. Gateway Timeout. Azure Front Door cannot connect to
-> the origin server at this time. The origin might be overloaded,
-> misconfigured or under maintenance now.
-> Error Info: OriginTimeout
-> x-azure-ref ID: 20261220T020014Z-176b6fc5b9cf7zf4hC1DTT6ngn...
+**The block is CLIENT-SPECIFIC, which is what made 2026-12-20's reading
+wrong.** On 2026-12-22, same URL, same minute:
 
-That is the CDN failing to reach the origin -- the site is down for
-everyone, not refusing us specifically. The security-block page is gone.
-It is NOT yet known whether the block was lifted or is merely masked by
-the outage; only a check once the origin answers will say.
+    curl     -> HTTP 200, the real Property Address Search form
+    chromium -> HTTP 403, "Connecticut Judicial Branch - Access Denied"
+                Security Reference Number:
+                20261222T170355Z-165b8b797d7wt27jhC1IAD81h...
 
-A 504 is a transient server-side fault, so an occasional retry is normal
-and is not evasion. The 403 rule below still governs the moment a 403
-comes back. Either way nothing can run right now.
+A **CURL 200 IS NOT PERMISSION.** The site named this client and refused
+it, with a reference number. Reaching the same pages through a different
+HTTP client would be circumventing that refusal, not discovering we are
+allowed in. Do NOT rewrite discovery, the recheck phase or the PDF
+fetches onto curl, requests or httpx to get around a browser 403, and do
+not quote a curl status as the site's answer.
 
-### The earlier 403 (2026-12-19), still the governing rule if it returns
+**What 2026-12-20 got wrong.** That check fetched the home page with curl
+alone, saw HTTP 504 from Azure Front Door (OriginTimeout), and recorded
+that "the security-block page is gone" and the site was merely down for
+everyone. Both halves were unsafe: the 504 was an origin outage layered
+on top of the block, and curl could not have seen the block in the first
+place. The 403 against the browser has most likely been continuous since
+2026-12-19. A scheduled task then fired on that note, read a curl 200 as
+"access restored", and sent diagnostics at a host that could only refuse
+them. Probe with the client that does the work.
 
-Every URL on `civilinquiry.jud.ct.gov` returned HTTP 403, including the
-site's own home page, so that was a client-level block and not a changed
-selector or a bad page. The body said:
+### The 403 itself -- the governing rule
+
+Every request from the browser client returns HTTP 403, the search form
+included, so this is a client-level block and not a changed selector or a
+bad page. The body says:
 
 > Your request was blocked by the Connecticut Judicial Branch's security
 > controls. If you believe this request was blocked in error, please
@@ -34,9 +44,15 @@ selector or a bad page. The body said:
 > Security Reference Number: 20261219T204746Z-164bd6c8f68c5rqmhC1IADghm...
 
 The auction listing on `sso.eservices.jud.ct.gov` is a **different host
-and still serves normally** (HTTP 200), so `fetch_live_sales.py` and
-`apply_live_auction.py` still work. Everything that reads dockets,
-worksheets or Order PDFs does not.
+and still serves the browser client** -- verified 2026-12-22 through
+Playwright, not curl: `INDEX_URL` returns HTTP 200 and the real "CT
+Judicial Branch - Pending Foreclosure Sales" page. So
+`fetch_live_sales.py` and `apply_live_auction.py` still work. Everything
+that reads dockets, worksheets or Order PDFs does not.
+
+Check that host by its `INDEX_URL`, not `BASE_URL`: the bare base path
+redirects to the E-Services **login** page and returns 200 doing it,
+which reads as a login wall when nothing is actually wrong.
 
 What this means for a run: discovery, the recheck phase and every PDF
 fetch will fail. `run_leg.py` will make no progress. Do not start a
@@ -111,6 +127,12 @@ ceiling near **4%** of real movement. `scripts/grid_screen_test.py` tests
 it anyway in two stages (~5 requests) because a negative result settles
 it; its scoring paths are covered by synthetic fixtures, so only the
 fetch is unproven. Expect it to fail.
+
+**It has still never run.** Attempted 2026-12-22; it got no further than
+the search form, because the browser client is 403 (above). So there is
+NO grid-screen result yet -- not a negative one either. The question is
+open, and the 4% ceiling remains an argument against it rather than a
+measurement of it.
 
 An earlier note in this conversation put the grid screen at an 85% cut.
 That was wrong, and wrong in the expensive direction -- it assumed an
