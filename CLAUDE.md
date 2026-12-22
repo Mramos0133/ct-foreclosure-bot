@@ -2,7 +2,13 @@
 
 ## BLOCKED: civilinquiry.jud.ct.gov refuses this client (403, still live)
 
-**Check access with `scripts/check_access.py`, never with curl.** It
+**AUTOMATED CHECKING IS OFF.** Matt said "stop checks" on 2026-12-22, so
+the pending one-shot was deleted and nothing is scheduled. Do NOT create
+a new access check, routine or reminder for this unless he asks -- he
+will say when to look again. Checking by hand because he asked, or in
+passing during other work, is fine.
+
+**When you do check, use `scripts/check_access.py`, never curl.** It
 probes through Playwright/Chromium -- the client every part of this
 project actually uses -- and exits 0 served / 3 blocked / 4 down /
 5 unclear.
